@@ -1,0 +1,10 @@
+* { box-sizing: border-box; }
+body { font-family: Arial, sans-serif; background: #f2f5f9; margin: 0; }
+.auth-box { max-width: 380px; margin: 60px auto; background: #fff; padding: 28px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.1); }
+h1 { margin: 0; color: #0b7a4b; }
+.muted { color: #666; margin-bottom: 20px; }
+input { width: 100%; padding: 12px; margin: 6px 0; border: 1px solid #ccc; border-radius: 8px; font-size: 16px; }
+button { width: 100%; padding: 12px; margin-top: 10px; background: #0b7a4b; color: #fff; border: 0; border-radius: 8px; font-size: 16px; cursor: pointer; }
+.link { color: #0b7a4b; cursor: pointer; text-align: center; margin-top: 14px; }
+.error { color: #c62828; text-align: center; }
+.hidden { display: none; }
