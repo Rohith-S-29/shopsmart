@@ -1,9 +1,10 @@
-const CACHE = 'shopsmart-v1';
+const CACHE = 'shopsmart-v2';
 const PRECACHE = [
   '/', '/dashboard.html', '/billing.html', '/products.html',
   '/customers.html', '/reports.html', '/settings.html',
-  '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png', '/pwa.js'
+  '/manifest.json', '/icons/icon-192.png', '/icons/icon-512.png', '/pwa.js', '/offline.js'
 ];
+
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -14,6 +15,7 @@ self.addEventListener('install', event => {
   self.skipWaiting();
 });
 
+
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
@@ -22,12 +24,14 @@ self.addEventListener('activate', event => {
   );
 });
 
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
+
 
   if (req.mode === 'navigate') {
     event.respondWith(
@@ -43,6 +47,7 @@ self.addEventListener('fetch', event => {
     );
     return;
   }
+
 
   event.respondWith(
     caches.match(req).then(cached => {

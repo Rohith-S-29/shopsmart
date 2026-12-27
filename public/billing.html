@@ -72,19 +72,19 @@
         <button class="grey small credit-field" id="allCredit">All credit</button>
       </div>
       <div id="remaining" class="msg"></div>
-<div id="upiBox" class="hidden" style="margin-top:12px">
-  <img id="qrImg" width="200" alt="UPI QR code">
-  <div style="margin-top:8px;font-size:14px">
-    <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:#222">
-      <input type="checkbox" id="upiOk" style="width:auto"> I have received the UPI payment
-    </label>
-  </div>
-</div>
+      <div id="upiBox" class="hidden" style="margin-top:12px">
+        <img id="qrImg" width="200" alt="UPI QR code">
+        <div style="margin-top:8px;font-size:14px">
+          <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:#222">
+            <input type="checkbox" id="upiOk" style="width:auto"> I have received the UPI payment
+          </label>
+        </div>
+      </div>
       <div class="grid3" style="margin-top:12px">
         <div><label>Customer phone (optional, needed for credit)</label><input id="c_phone" placeholder="10-digit number"></div>
         <div><label>Customer name</label><input id="c_name"></div>
       </div>
-            <div id="creditNote" class="msg"></div>
+      <div id="creditNote" class="msg"></div>
       <div class="row">
         <button id="saveBill">Save bill</button>
         <button class="red" id="clearCart">Clear cart</button>
@@ -93,6 +93,7 @@
     </div>
   </main>
 
+  <script src="/offline.js"></script>
   <script>
     const $ = id => document.getElementById(id);
     let shop = {};
@@ -146,7 +147,7 @@
       const el = $('remaining');
       el.style.color = left === 0 ? 'green' : '#c0392b';
       el.textContent = left === 0 ? 'Payments match the total.' : (left > 0 ? `Still to assign: ${left}` : `Over by: ${-left}`);
-      updateUpiBox();    
+      updateUpiBox();
     }
 
     function resetPayment() {
@@ -190,11 +191,27 @@
       resetPayment();
     }
 
+    async function offlineSearch(text) {
+      const all = await OfflineDB.getProducts();
+      const t = text.toLowerCase();
+      const exact = all.find(p => p.barcode && p.barcode === text);
+      if (exact) return [exact];
+      return all.filter(p => p.name.toLowerCase().includes(t)).slice(0, 8);
+    }
+
+    async function syncProducts() {
+      try {
+        const d = await api('/api/products');
+        await OfflineDB.saveProducts(d.products.map(({ cost_price, ...p }) => p));
+      } catch (e) { /* ignore */ }
+    }
+
     async function handleScan() {
       const text = $('scan').value.trim();
       const box = $('results');
       box.textContent = '';
       if (!text) return;
+      let list;
       try {
         const bc = await fetch('/api/products/barcode/' + encodeURIComponent(text));
         if (bc.ok) {
@@ -204,16 +221,32 @@
           return;
         }
         const d = await api('/api/products?q=' + encodeURIComponent(text));
-        if (!d.products.length) { box.textContent = 'No product found.'; return; }
-        d.products.slice(0, 8).forEach(p => {
-          const row = document.createElement('div');
-          const l = document.createElement('span'); l.textContent = p.name;
-          const r = document.createElement('span'); const bp = p.bill_price != null ? p.bill_price : p.sell_price; r.textContent = `${bp}${Number(bp) < Number(p.sell_price) ? ' (offer, was ' + p.sell_price + ')' : ''}  (stock ${p.stock})`;
-          row.append(l, r);
-          row.onclick = () => { addToCart(p); box.textContent = ''; $('scan').value = ''; $('scan').focus(); };
-          box.appendChild(row);
-        });
-      } catch (e) { box.textContent = e.message; }
+        list = d.products;
+      } catch (e) {
+        if (!(e instanceof TypeError)) { box.textContent = e.message; return; }
+        try {
+          list = await offlineSearch(text);
+        } catch (e2) {
+          box.textContent = 'Offline and no saved products yet.';
+          return;
+        }
+        if (list.length === 1 && list[0].barcode === text) {
+          addToCart(list[0]);
+          $('scan').value = '';
+          return;
+        }
+      }
+      if (!list.length) { box.textContent = 'No product found.'; return; }
+      list.slice(0, 8).forEach(p => {
+        const row = document.createElement('div');
+        const l = document.createElement('span'); l.textContent = p.name;
+        const r = document.createElement('span');
+        const bp = p.bill_price != null ? p.bill_price : p.sell_price;
+        r.textContent = `${bp}${Number(bp) < Number(p.sell_price) ? ' (offer, was ' + p.sell_price + ')' : ''}  (stock ${p.stock})`;
+        row.append(l, r);
+        row.onclick = () => { addToCart(p); box.textContent = ''; $('scan').value = ''; $('scan').focus(); };
+        box.appendChild(row);
+      });
     }
 
     $('scan').addEventListener('keydown', e => { if (e.key === 'Enter') handleScan(); });
@@ -233,7 +266,7 @@
       } catch (e) { /* ignore */ }
     });
 
-       function showSaved(d, phone) {
+    function showSaved(d, phone) {
       const el = $('billMsg');
       el.style.color = 'green';
       el.textContent = `Bill #${d.bill_id} saved. Total: ${d.total}   `;
@@ -249,6 +282,7 @@
       w.target = '_blank'; w.textContent = 'Send on WhatsApp'; w.style.marginLeft = '12px';
       el.appendChild(w);
     }
+
     async function checkCredit() {
       const note = $('creditNote');
       note.textContent = '';
@@ -283,7 +317,7 @@
         say('Tick "I have received the UPI payment" first.', false);
         return;
       }
-            const phone = $('c_phone').value.trim();
+      const phone = $('c_phone').value.trim();
       if ((Number($('p_credit').value) || 0) > 0 && phone) {
         const chk = await checkCredit();
         if (chk.over && !confirm('This bill is over the suggested credit limit for this customer. Save it anyway?')) return;
@@ -305,16 +339,24 @@
     };
 
     async function init() {
-      const me = await api('/api/auth/me');
-      shop = me.shop || {};
+      try {
+        const me = await api('/api/auth/me');
+        shop = me.shop || {};
+        localStorage.setItem('shopsmart_shop', JSON.stringify(shop));
+        syncProducts();
+      } catch (e) {
+        const saved = localStorage.getItem('shopsmart_shop');
+        if (saved && e instanceof TypeError) shop = JSON.parse(saved);
+        else throw e;
+      }
       document.querySelectorAll('.credit-field').forEach(el => el.classList.toggle('hidden', !shop.use_credit));
       renderCart();
     }
     init().catch(e => console.error(e));
   </script>
   <script src="/pwa.js"></script>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#1f7a4d">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
 </body>
-<link rel="manifest" href="/manifest.json">
-<meta name="theme-color" content="#1f7a4d">
-<link rel="apple-touch-icon" href="/icons/icon-192.png">
 </html>
