@@ -73,7 +73,7 @@ router.get('/:id/ledger', requireLogin, async (req, res) => {
       [id, shopId]
     );
     const pays = await pool.query(
-      `SELECT id, amount, method, created_at FROM credit_payments
+      `SELECT id, amount, mode AS method, created_at FROM credit_payments
        WHERE customer_id=$1 AND shop_id=$2 ORDER BY created_at DESC LIMIT 100`,
       [id, shopId]
     );
@@ -102,7 +102,7 @@ router.post('/:id/payments', requireLogin, async (req, res) => {
     if (amount > Number(c.rows[0].balance)) fail(400, `Amount is more than the balance due (${c.rows[0].balance})`);
 
     await client.query(
-      'INSERT INTO credit_payments (shop_id, customer_id, amount, method) VALUES ($1,$2,$3,$4)',
+      'INSERT INTO credit_payments (shop_id, customer_id, amount, mode) VALUES ($1,$2,$3,$4)',
       [req.session.user.shop_id, id, amount, method]
     );
     await client.query('UPDATE customers SET balance = balance - $1 WHERE id=$2', [amount, id]);

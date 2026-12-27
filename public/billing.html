@@ -37,6 +37,9 @@
     <a href="/dashboard.html">Dashboard</a>
     <a href="/billing.html">Billing</a>
     <a href="/products.html">Products</a>
+    <a href="/customers.html">Customers</a>
+    <a href="/reports.html">Reports</a>
+    <a href="/rescue.html">Rescue</a>
     <a href="/settings.html">Settings</a>
   </header>
   <main>
@@ -81,6 +84,7 @@
         <div><label>Customer phone (optional, needed for credit)</label><input id="c_phone" placeholder="10-digit number"></div>
         <div><label>Customer name</label><input id="c_name"></div>
       </div>
+            <div id="creditNote" class="msg"></div>
       <div class="row">
         <button id="saveBill">Save bill</button>
         <button class="red" id="clearCart">Clear cart</button>
@@ -155,7 +159,7 @@
     function addToCart(p) {
       const ex = cart.find(c => c.id === p.id);
       if (ex) ex.qty += 1;
-      else cart.push({ id: p.id, name: p.name, price: Number(p.sell_price), gst: shop.use_gst ? Number(p.gst_percent) : 0, qty: 1 });
+      else cart.push({ id: p.id, name: p.name, price: Number(p.bill_price != null ? p.bill_price : p.sell_price), gst: shop.use_gst ? Number(p.gst_percent) : 0, qty: 1 });
       renderCart();
     }
 
@@ -204,7 +208,7 @@
         d.products.slice(0, 8).forEach(p => {
           const row = document.createElement('div');
           const l = document.createElement('span'); l.textContent = p.name;
-          const r = document.createElement('span'); r.textContent = `${p.sell_price}  (stock ${p.stock})`;
+          const r = document.createElement('span'); const bp = p.bill_price != null ? p.bill_price : p.sell_price; r.textContent = `${bp}${Number(bp) < Number(p.sell_price) ? ' (offer, was ' + p.sell_price + ')' : ''}  (stock ${p.stock})`;
           row.append(l, r);
           row.onclick = () => { addToCart(p); box.textContent = ''; $('scan').value = ''; $('scan').focus(); };
           box.appendChild(row);
@@ -245,6 +249,33 @@
       w.target = '_blank'; w.textContent = 'Send on WhatsApp'; w.style.marginLeft = '12px';
       el.appendChild(w);
     }
+    async function checkCredit() {
+      const note = $('creditNote');
+      note.textContent = '';
+      const phone = $('c_phone').value.trim();
+      const amt = Number($('p_credit').value) || 0;
+      if (!shop.use_credit || phone.length < 6) return { over: false };
+      try {
+        const d = await api('/api/credit/check?phone=' + encodeURIComponent(phone) + '&amount=' + (amt > 0 ? amt : 0.01));
+        const over = amt > 0 && d.over;
+        if (d.level) {
+          const names = { green: 'Green', yellow: 'Yellow', red: 'Red', new: 'New customer' };
+          const colors = { green: '#1f7a4d', yellow: '#b8860b', red: '#c0392b', new: '#555' };
+          note.style.color = colors[d.level] || '#555';
+          note.textContent = `Credit guide (owner only): ${names[d.level]}. Suggested limit ${d.limit}, currently owes ${d.balance}.`;
+          if (over) note.textContent += ' This bill goes over the limit.';
+        } else if (over) {
+          note.style.color = '#c0392b';
+          note.textContent = 'Warning: this credit bill goes over the safe limit for this customer. Please ask the owner.';
+        }
+        return { over };
+      } catch (e) {
+        return { over: false };
+      }
+    }
+    $('c_phone').addEventListener('change', checkCredit);
+    $('p_credit').addEventListener('change', checkCredit);
+    $('allCredit').addEventListener('click', checkCredit);
 
     $('saveBill').onclick = async () => {
       if (!cart.length) { say('Cart is empty.', false); return; }
@@ -252,7 +283,11 @@
         say('Tick "I have received the UPI payment" first.', false);
         return;
       }
-      const phone = $('c_phone').value.trim();
+            const phone = $('c_phone').value.trim();
+      if ((Number($('p_credit').value) || 0) > 0 && phone) {
+        const chk = await checkCredit();
+        if (chk.over && !confirm('This bill is over the suggested credit limit for this customer. Save it anyway?')) return;
+      }
       try {
         const d = await api('/api/bills', {
           method: 'POST',

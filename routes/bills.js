@@ -35,13 +35,16 @@ router.post('/', requireLogin, async (req, res) => {
       const qty = Number(it.qty);
       if (!(qty > 0)) fail(400, 'Quantity must be more than 0');
       const pr = await client.query(
-        'SELECT * FROM products WHERE id=$1 AND shop_id=$2 FOR UPDATE',
+                `SELECT *, ROUND(CASE WHEN rescue_discount_percent > 0 AND rescue_discount_until >= CURRENT_DATE
+                THEN sell_price * (100 - rescue_discount_percent) / 100
+                ELSE sell_price END, 2) AS bill_price
+         FROM products WHERE id=$1 AND shop_id=$2 FOR UPDATE`,
         [it.product_id, user.shop_id]
       );
       const p = pr.rows[0];
       if (!p) fail(400, 'A product in the cart no longer exists');
       if (qty > Number(p.stock)) fail(400, `Not enough stock for ${p.name} (only ${p.stock} left)`);
-      const price = Number(p.sell_price);
+            const price = Number(p.bill_price);
       const gstPct = shop.use_gst ? Number(p.gst_percent) : 0;
       const lineAmt = price * qty;
       subtotal += lineAmt;

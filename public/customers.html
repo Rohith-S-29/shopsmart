@@ -35,6 +35,8 @@
     <a href="/billing.html">Billing</a>
     <a href="/products.html">Products</a>
     <a href="/customers.html">Customers</a>
+    <a href="/reports.html">Reports</a>
+    <a href="/rescue.html">Rescue</a>
     <a href="/settings.html">Settings</a>
   </header>
   <main>
@@ -46,7 +48,7 @@
       </div>
       <div style="overflow-x:auto;margin-top:12px">
         <table>
-          <thead><tr><th>Name</th><th>Phone</th><th>Balance due</th><th></th></tr></thead>
+           <thead><tr><th>Name</th><th>Phone</th><th>Balance due</th><th id="trustTh" class="hidden">Credit trust (guide)</th><th></th></tr></thead>
           <tbody id="tbody"></tbody>
         </table>
       </div>
@@ -66,6 +68,7 @@
     <div class="card hidden" id="ledgerCard">
       <h2 id="ledgerTitle">Ledger</h2>
       <div id="ledgerBal" style="font-size:18px;font-weight:bold"></div>
+            <div id="ledgerTrust" class="msg" style="color:#555"></div>
       <div class="row">
         <input id="payAmt" type="number" step="0.01" placeholder="Amount received">
         <select id="payMethod"><option value="cash">Cash</option><option value="upi">UPI</option></select>
@@ -108,8 +111,28 @@
       tr.appendChild(c);
       return c;
     }
+    let scores = null;
+    const levelNames = { green: 'Green', yellow: 'Yellow', red: 'Red', new: 'New' };
+    const levelColors = { green: '#1f7a4d', yellow: '#b8860b', red: '#c0392b', new: '#555' };
+
+    async function loadScores() {
+      try {
+        const d = await api('/api/credit/scores');
+        scores = {};
+        d.customers.forEach(s => { scores[s.id] = s; });
+        $('trustTh').classList.remove('hidden');
+      } catch (e) {
+        scores = null;
+      }
+    }
+
+    function trustText(s) {
+      const sc = s.score === null ? '' : ` (${s.score})`;
+      return `${levelNames[s.level]}${sc} - limit ${s.suggested_limit}`;
+    }
 
     async function loadList() {
+           await loadScores(); 
       const q = encodeURIComponent($('search').value.trim());
       const due = $('dueOnly').checked ? '1' : '0';
       const d = await api(`/api/customers/list?q=${q}&due=${due}`);
@@ -122,10 +145,15 @@
         td(tr, c.name);
         td(tr, c.phone || '');
         td(tr, money(c.balance), Number(c.balance) > 0 ? 'due' : '');
+                if (scores) {
+          const s = scores[c.id];
+          const cell = td(tr, s ? trustText(s) : '-');
+          if (s) { cell.style.color = levelColors[s.level]; cell.style.fontWeight = 'bold'; }
+        }
         const act = document.createElement('td');
         const b = document.createElement('button');
         b.className = 'small'; b.textContent = 'Open ledger';
-        b.onclick = () => openLedger(c.id);
+        b.onclick = () => openLedger(c.id).catch(e => alert('Ledger error: ' + e.message));
         act.appendChild(b);
         tr.appendChild(act);
         body.appendChild(tr);
@@ -153,6 +181,10 @@
       $('ledgerCard').classList.remove('hidden');
       $('ledgerTitle').textContent = `${current.name} (${current.phone || 'no phone'})`;
       $('ledgerBal').textContent = `Balance due: ${money(current.balance)}`;
+           const sc = scores && scores[current.id];
+      $('ledgerTrust').textContent = sc
+        ? `Guide only, not a judgement. Average days to pay: ${sc.avg_days_to_pay === null ? 'not enough data' : sc.avg_days_to_pay}. Late bills: ${sc.late_percent}%. ${sc.reminder || 'Not enough payments yet to suggest a reminder day.'}`
+        : '';
       $('remindBtn').href = reminderLink(current);
       $('payMsg').textContent = '';
       $('payAmt').value = '';

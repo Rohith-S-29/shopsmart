@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Near-Expiry Rescue - ShopSmart</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f4f6f8; color: #222; }
+    header { background: #0b6b3a; color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; }
+    header a { color: #fff; text-decoration: none; font-size: 14px; }
+    main { max-width: 900px; margin: 0 auto; padding: 16px; }
+    .card { background: #fff; border-radius: 8px; padding: 12px 16px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    .row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; color: #fff; }
+    .red { background: #c62828; } .orange { background: #ef6c00; } .green { background: #2e7d32; }
+    button { padding: 8px 12px; border: 0; border-radius: 6px; cursor: pointer; font-size: 14px; margin: 4px 4px 0 0; }
+    .btn-disc { background: #1565c0; color: #fff; } .btn-don { background: #6a1b9a; color: #fff; } .btn-clear { background: #ddd; }
+    #msg { padding: 8px; margin-bottom: 12px; border-radius: 6px; display: none; }
+    .ok { background: #e8f5e9; } .err { background: #ffebee; }
+    select, input { padding: 6px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 6px; border-bottom: 1px solid #eee; }
+  </style>
+</head>
+<body>
+  <header>
+    <strong>Near-Expiry Rescue</strong>
+    <a href="/dashboard.html">Back to app</a>
+  </header>
+  <main>
+    <div id="msg"></div>
+    <div class="card">
+      Show items expiring within
+      <select id="days">
+        <option value="7">7 days</option>
+        <option value="14" selected>14 days</option>
+        <option value="30">30 days</option>
+        <option value="60">60 days</option>
+      </select>
+    </div>
+    <div id="list"></div>
+
+    <h3>Donation history</h3>
+    <div class="card">
+      Month: <input type="month" id="month">
+      <p id="summary"></p>
+      <table>
+        <thead><tr><th>Date</th><th>Item</th><th>Qty</th><th>Value</th><th>To</th></tr></thead>
+        <tbody id="donations"></tbody>
+      </table>
+    </div>
+  </main>
+  <script src="/js/rescue.js"></script>
+</body>
+</html>

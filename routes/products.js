@@ -29,8 +29,10 @@ router.get('/', requireLogin, async (req, res) => {
   try {
     const q = (req.query.q || '').trim();
     const r = await pool.query(
-      `SELECT * FROM products
-       WHERE shop_id=$1 AND ($2 = '' OR name ILIKE '%' || $2 || '%' OR barcode = $2)
+            `SELECT *, ROUND(CASE WHEN rescue_discount_percent > 0 AND rescue_discount_until >= CURRENT_DATE
+                THEN sell_price * (100 - rescue_discount_percent) / 100
+                ELSE sell_price END, 2) AS bill_price FROM products
+       WHERE shop_id=$1 AND ($2 = '' OR name ILIKE '%' || $2 || '%' OR barcode LIKE '%' || $2 || '%')
        ORDER BY name LIMIT 200`,
       [req.session.user.shop_id, q]
     );
@@ -44,7 +46,9 @@ router.get('/', requireLogin, async (req, res) => {
 router.get('/barcode/:code', requireLogin, async (req, res) => {
   try {
     const r = await pool.query(
-      'SELECT * FROM products WHERE shop_id=$1 AND barcode=$2 LIMIT 1',
+      `SELECT *, ROUND(CASE WHEN rescue_discount_percent > 0 AND rescue_discount_until >= CURRENT_DATE
+                THEN sell_price * (100 - rescue_discount_percent) / 100
+                ELSE sell_price END, 2) AS bill_price FROM products WHERE shop_id=$1 AND barcode=$2 LIMIT 1`,
       [req.session.user.shop_id, req.params.code]
     );
     if (!r.rowCount) return res.status(404).json({ error: 'Product not found' });
