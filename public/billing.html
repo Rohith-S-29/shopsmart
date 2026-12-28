@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -46,6 +46,7 @@
     <div class="card">
       <h2>Add items</h2>
       <input id="scan" placeholder="Scan barcode or type product name, then press Enter" autofocus>
+      <button id="searchBtn" style="margin-top:8px;width:100%">Search</button>
       <div id="results" class="results"></div>
     </div>
 
@@ -249,6 +250,7 @@
       });
     }
 
+    $('searchBtn').onclick = handleScan;
     $('scan').addEventListener('keydown', e => { if (e.key === 'Enter') handleScan(); });
     ['p_cash', 'p_upi', 'p_credit'].forEach(id => $(id).addEventListener('input', updateRemaining));
     $('allCash').onclick = () => { $('p_cash').value = totals().total; $('p_upi').value = 0; $('p_credit').value = 0; updateRemaining(); };
