@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings - ShopSmart</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; color: #222; }
+    header { background: #1f7a4d; color: #fff; padding: 14px 24px; display: flex; gap: 20px; align-items: center; }
+    header a { color: #fff; text-decoration: none; }
+    header .brand { font-size: 20px; font-weight: bold; margin-right: auto; }
+    main { padding: 20px; max-width: 800px; margin: auto; }
+    .card { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    h2 { margin-top: 0; font-size: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    label { font-size: 12px; color: #555; display: block; margin-bottom: 3px; }
+    input[type=text], input[type=email], input[type=password] { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+    .check { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: 14px; }
+    button { padding: 9px 14px; border: 0; border-radius: 6px; background: #1f7a4d; color: #fff; cursor: pointer; font-size: 14px; margin-top: 12px; }
+    button.grey { background: #777; }
+    .msg { font-size: 13px; margin-top: 8px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">ShopSmart</span>
+    <a href="/dashboard.html">Dashboard</a>
+    <a href="/billing.html">Billing</a>
+    <a href="/products.html">Products</a>
+    <a href="/customers.html">Customers</a>
+    <a href="/reports.html">Reports</a>
+    <a href="/rescue.html">Rescue</a>
+    <a href="/settings.html">Settings</a>
+    <a href="#" id="logout">Logout</a>
+  </header>
+  <main>
+    <div class="card">
+      <h2>Shop details</h2>
+      <div class="grid">
+        <div><label>Shop name *</label><input type="text" id="s_name"></div>
+        <div><label>Phone</label><input type="text" id="s_phone"></div>
+        <div><label>Address</label><input type="text" id="s_address"></div>
+        <div><label>GSTIN (optional)</label><input type="text" id="s_gstin"></div>
+        <div><label>UPI ID (for QR codes)</label><input type="text" id="s_upi" placeholder="yourname@upi"></div>
+      </div>
+      <h2 style="margin-top:18px">Features</h2>
+      <div class="check"><input type="checkbox" id="s_expiry"><span>Track batch numbers and expiry dates</span></div>
+      <div class="check"><input type="checkbox" id="s_gst"><span>Charge GST on bills</span></div>
+      <div class="check"><input type="checkbox" id="s_credit"><span>Allow credit (udhaar) sales</span></div>
+      <button id="saveShop">Save settings</button>
+      <div id="shopMsg" class="msg"></div>
+    </div>
+
+    <div class="card owner-only">
+      <h2>Add a cashier login</h2>
+      <div class="grid">
+        <div><label>Name</label><input type="text" id="c_name"></div>
+        <div><label>Email</label><input type="email" id="c_email"></div>
+        <div><label>Password (6+ characters)</label><input type="password" id="c_pass"></div>
+      </div>
+      <button id="addCashier">Add cashier</button>
+      <div id="cashierMsg" class="msg"></div>
+    </div>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+
+    async function api(url, opts = {}) {
+      const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+      if (r.status === 401) { location.href = '/'; throw new Error('Please log in'); }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Something went wrong');
+      return d;
+    }
+
+    function say(id, text, ok) {
+      const el = $(id);
+      el.style.color = ok ? 'green' : 'red';
+      el.textContent = text;
+    }
+
+    async function init() {
+      const me = await api('/api/auth/me');
+      const owner = me.user.role === 'owner';
+      document.querySelectorAll('.owner-only').forEach(el => el.classList.toggle('hidden', !owner));
+      const { shop } = await api('/api/shop');
+      $('s_name').value = shop.name || '';
+      $('s_phone').value = shop.phone || '';
+      $('s_address').value = shop.address || '';
+      $('s_gstin').value = shop.gstin || '';
+      $('s_upi').value = shop.upi_id || '';
+      $('s_expiry').checked = shop.use_expiry;
+      $('s_gst').checked = shop.use_gst;
+      $('s_credit').checked = shop.use_credit;
+      if (!owner) {
+        document.querySelectorAll('#s_name,#s_phone,#s_address,#s_gstin,#s_upi,#s_expiry,#s_gst,#s_credit,#saveShop')
+          .forEach(el => el.disabled = true);
+      }
+    }
+
+    $('saveShop').onclick = async () => {
+      try {
+        await api('/api/shop', {
+          method: 'PUT',
+          body: JSON.stringify({
+            name: $('s_name').value, phone: $('s_phone').value, address: $('s_address').value,
+            gstin: $('s_gstin').value, upi_id: $('s_upi').value,
+            use_expiry: $('s_expiry').checked, use_gst: $('s_gst').checked, use_credit: $('s_credit').checked
+          })
+        });
+        say('shopMsg', 'Settings saved.', true);
+      } catch (e) { say('shopMsg', e.message, false); }
+    };
+
+    $('addCashier').onclick = async () => {
+      try {
+        await api('/api/auth/cashiers', {
+          method: 'POST',
+          body: JSON.stringify({ name: $('c_name').value, email: $('c_email').value, password: $('c_pass').value })
+        });
+        say('cashierMsg', 'Cashier added. They can log in with that email and password.', true);
+        $('c_name').value = ''; $('c_email').value = ''; $('c_pass').value = '';
+      } catch (e) { say('cashierMsg', e.message, false); }
+    };
+
+    $('logout').onclick = async e => {
+      e.preventDefault();
+      await api('/api/auth/logout', { method: 'POST' });
+      location.href = '/';
+    };
+
+    init().catch(e => console.error(e));
+  </script>
+  <script src="/pwa.js"></script>
+</body>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1f7a4d">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+</html>

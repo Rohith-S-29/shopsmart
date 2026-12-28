@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - ShopSmart</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; color: #222; }
+    header { background: #1f7a4d; color: #fff; padding: 14px 24px; display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+    header a { color: #fff; text-decoration: none; }
+    header .brand { font-size: 20px; font-weight: bold; margin-right: auto; }
+    main { padding: 20px; max-width: 1000px; margin: auto; }
+    .card { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    h2 { margin-top: 0; font-size: 18px; }
+    select { padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .stat { background: #fff; border-radius: 8px; padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    .stat .label { font-size: 12px; color: #666; }
+    .stat .value { font-size: 22px; font-weight: bold; margin-top: 4px; }
+    .barrow { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 14px; }
+    .barrow .name { width: 60px; }
+    .barrow .track { flex: 1; background: #eee; border-radius: 4px; height: 16px; }
+    .barrow .fill { height: 16px; border-radius: 4px; background: #1f7a4d; }
+    .barrow .amt { width: 110px; text-align: right; }
+    .chart { display: flex; align-items: flex-end; gap: 4px; height: 160px; padding-top: 10px; }
+    .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+    .col .bar { width: 100%; background: #1f7a4d; border-radius: 3px 3px 0 0; min-height: 2px; }
+    .col .lbl { font-size: 10px; color: #666; margin-top: 4px; white-space: nowrap; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eee; }
+    .links a { display: inline-block; margin: 0 14px 10px 0; color: #1f7a4d; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">ShopSmart</span>
+    <a href="/dashboard.html">Dashboard</a>
+    <a href="/billing.html">Billing</a>
+    <a href="/products.html">Products</a>
+    <a href="/customers.html">Customers</a>
+    <a href="/reports.html">Reports</a>
+    <a href="/rescue.html">Rescue</a>
+    <a href="/settings.html">Settings</a>
+    <a href="#" id="logout">Logout</a>
+  </header>
+  <main>
+    <div class="card">
+      <h2 id="welcome">Welcome</h2>
+      <div class="links">
+        <a href="/billing.html">New bill</a>
+        <a href="/products.html">Products</a>
+        <a href="/customers.html">Customers and credit</a>
+        <a href="/rescue.html">Near-expiry rescue</a>
+      </div>
+    </div>
+
+    <div id="ownerArea" class="hidden">
+      <div style="margin-bottom:12px">
+        <label>Period: </label>
+        <select id="period">
+          <option value="1">Today</option>
+          <option value="7" selected>Last 7 days</option>
+          <option value="30">Last 30 days</option>
+        </select>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="label">Sales</div><div class="value" id="s_sales">0</div></div>
+        <div class="stat"><div class="label">Bills</div><div class="value" id="s_bills">0</div></div>
+        <div class="stat"><div class="label">Profit</div><div class="value" id="s_profit">0</div></div>
+        <div class="stat"><div class="label">Credit owed to you</div><div class="value" id="s_due">0</div></div>
+        <div class="stat"><div class="label">Low stock items</div><div class="value" id="s_low">0</div></div>
+      </div>
+
+      <div class="card">
+        <h2>Payment split</h2>
+        <div id="split"></div>
+      </div>
+
+      <div class="card">
+        <h2>Daily sales</h2>
+        <div class="chart" id="chart"></div>
+      </div>
+
+      <div class="card">
+        <h2>Top products</h2>
+        <table>
+          <thead><tr><th>Product</th><th>Qty sold</th><th>Sales</th></tr></thead>
+          <tbody id="topBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const money = n => Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    async function api(url, opts = {}) {
+      const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+      if (r.status === 401) { location.href = '/'; throw new Error('Please log in'); }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Something went wrong');
+      return d;
+    }
+
+    function splitRow(name, value, total) {
+      const row = document.createElement('div'); row.className = 'barrow';
+      const n = document.createElement('span'); n.className = 'name'; n.textContent = name;
+      const track = document.createElement('div'); track.className = 'track';
+      const fill = document.createElement('div'); fill.className = 'fill';
+      fill.style.width = (total > 0 ? (value / total) * 100 : 0) + '%';
+      track.appendChild(fill);
+      const a = document.createElement('span'); a.className = 'amt'; a.textContent = money(value);
+      row.append(n, track, a);
+      return row;
+    }
+
+    async function loadReport() {
+      const d = await api('/api/reports/dashboard?days=' + $('period').value);
+      const t = d.totals;
+      $('s_sales').textContent = money(t.sales);
+      $('s_bills').textContent = t.bills;
+      $('s_profit').textContent = money(d.profit);
+      $('s_due').textContent = money(d.credit_due);
+      $('s_low').textContent = d.low_stock;
+
+      const split = $('split');
+      split.textContent = '';
+      const total = Number(t.sales);
+      split.append(splitRow('Cash', Number(t.cash), total), splitRow('UPI', Number(t.upi), total), splitRow('Credit', Number(t.credit), total));
+
+      const chart = $('chart');
+      chart.textContent = '';
+      const max = Math.max(...d.daily.map(x => Number(x.sales)), 1);
+      d.daily.forEach(x => {
+        const col = document.createElement('div'); col.className = 'col';
+        const bar = document.createElement('div'); bar.className = 'bar';
+        bar.style.height = (Number(x.sales) / max) * 100 + '%';
+        bar.title = `${x.day}: ${money(x.sales)} (${x.bills} bills)`;
+        const lbl = document.createElement('div'); lbl.className = 'lbl';
+        lbl.textContent = x.day.slice(5);
+        col.append(bar, lbl);
+        chart.appendChild(col);
+      });
+
+      const body = $('topBody');
+      body.textContent = '';
+      d.top.forEach(p => {
+        const tr = document.createElement('tr');
+        [p.name, Number(p.qty), money(p.amount)].forEach(v => {
+          const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
+        });
+        body.appendChild(tr);
+      });
+      if (!d.top.length) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td'); td.colSpan = 3; td.textContent = 'No sales in this period';
+        tr.appendChild(td); body.appendChild(tr);
+      }
+    }
+
+    $('period').addEventListener('change', loadReport);
+    $('logout').onclick = async e => {
+      e.preventDefault();
+      await api('/api/auth/logout', { method: 'POST' });
+      location.href = '/';
+    };
+
+    async function init() {
+      const me = await api('/api/auth/me');
+      $('welcome').textContent = `Welcome, ${me.user.name} (${me.shop.name})`;
+      if (me.user.role === 'owner') {
+        $('ownerArea').classList.remove('hidden');
+        await loadReport();
+      }
+    }
+    init().catch(e => console.error(e));
+  </script>
+  <script src="/pwa.js"></script>
+</body>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1f7a4d">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+</html>

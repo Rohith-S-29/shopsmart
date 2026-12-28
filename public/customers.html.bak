@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customers - ShopSmart</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; color: #222; }
+    header { background: #1f7a4d; color: #fff; padding: 14px 24px; display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+    header a { color: #fff; text-decoration: none; }
+    header .brand { font-size: 20px; font-weight: bold; margin-right: auto; }
+    main { padding: 20px; max-width: 1000px; margin: auto; }
+    .card { background: #fff; border-radius: 8px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    h2 { margin-top: 0; font-size: 18px; }
+    input, select { padding: 9px; border: 1px solid #ccc; border-radius: 6px; font-size: 15px; }
+    input.full { width: 100%; }
+    button, a.btn { padding: 8px 12px; border: 0; border-radius: 6px; background: #1f7a4d; color: #fff; cursor: pointer; font-size: 14px; text-decoration: none; display: inline-block; }
+    button.grey { background: #777; }
+    button.small { padding: 4px 9px; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eee; }
+    .due { color: #c0392b; font-weight: bold; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    .msg { font-size: 13px; margin-top: 8px; }
+    .hidden { display: none !important; }
+    .plus { color: #c0392b; }
+    .minus { color: #1f7a4d; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">ShopSmart</span>
+    <a href="/dashboard.html">Dashboard</a>
+    <a href="/billing.html">Billing</a>
+    <a href="/products.html">Products</a>
+    <a href="/customers.html">Customers</a>
+    <a href="/reports.html">Reports</a>
+    <a href="/rescue.html">Rescue</a>
+    <a href="/settings.html">Settings</a>
+  </header>
+  <main>
+    <div class="card">
+      <h2>Customers and credit</h2>
+      <div class="row" style="margin-top:0">
+        <input id="search" class="full" style="max-width:320px" placeholder="Search by name or phone">
+        <label style="font-size:14px"><input type="checkbox" id="dueOnly" checked> Show only customers who owe money</label>
+      </div>
+      <div style="overflow-x:auto;margin-top:12px">
+        <table>
+           <thead><tr><th>Name</th><th>Phone</th><th>Balance due</th><th id="trustTh" class="hidden">Credit trust (guide)</th><th></th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div id="totalDue" class="msg"></div>
+    </div>
+
+    <div class="card">
+      <h2>Add customer</h2>
+      <div class="row" style="margin-top:0">
+        <input id="n_name" placeholder="Name">
+        <input id="n_phone" placeholder="Phone">
+        <button id="addBtn">Add</button>
+      </div>
+      <div id="addMsg" class="msg"></div>
+    </div>
+
+    <div class="card hidden" id="ledgerCard">
+      <h2 id="ledgerTitle">Ledger</h2>
+      <div id="ledgerBal" style="font-size:18px;font-weight:bold"></div>
+            <div id="ledgerTrust" class="msg" style="color:#555"></div>
+      <div class="row">
+        <input id="payAmt" type="number" step="0.01" placeholder="Amount received">
+        <select id="payMethod"><option value="cash">Cash</option><option value="upi">UPI</option></select>
+        <button id="payBtn">Record payment</button>
+        <a class="btn grey" id="remindBtn" href="#" target="_blank">WhatsApp reminder</a>
+        <button class="grey" id="closeBtn">Close</button>
+      </div>
+      <div id="payMsg" class="msg"></div>
+      <table style="margin-top:12px">
+        <thead><tr><th>Date</th><th>Details</th><th>Amount</th></tr></thead>
+        <tbody id="ledgerBody"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    let shop = {};
+    let current = null;
+    const money = n => Number(n).toFixed(2);
+
+    async function api(url, opts = {}) {
+      const r = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...opts });
+      if (r.status === 401) { location.href = '/'; throw new Error('Please log in'); }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Something went wrong');
+      return d;
+    }
+
+    function say(id, text, ok) {
+      const el = $(id);
+      el.style.color = ok ? 'green' : 'red';
+      el.textContent = text;
+    }
+
+    function td(tr, text, cls) {
+      const c = document.createElement('td');
+      c.textContent = text;
+      if (cls) c.className = cls;
+      tr.appendChild(c);
+      return c;
+    }
+    let scores = null;
+    const levelNames = { green: 'Green', yellow: 'Yellow', red: 'Red', new: 'New' };
+    const levelColors = { green: '#1f7a4d', yellow: '#b8860b', red: '#c0392b', new: '#555' };
+
+    async function loadScores() {
+      try {
+        const d = await api('/api/credit/scores');
+        scores = {};
+        d.customers.forEach(s => { scores[s.id] = s; });
+        $('trustTh').classList.remove('hidden');
+      } catch (e) {
+        scores = null;
+      }
+    }
+
+    function trustText(s) {
+      const sc = s.score === null ? '' : ` (${s.score})`;
+      return `${levelNames[s.level]}${sc} - limit ${s.suggested_limit}`;
+    }
+
+    async function loadList() {
+           await loadScores(); 
+      const q = encodeURIComponent($('search').value.trim());
+      const due = $('dueOnly').checked ? '1' : '0';
+      const d = await api(`/api/customers/list?q=${q}&due=${due}`);
+      const body = $('tbody');
+      body.textContent = '';
+      let total = 0;
+      d.customers.forEach(c => {
+        total += Number(c.balance);
+        const tr = document.createElement('tr');
+        td(tr, c.name);
+        td(tr, c.phone || '');
+        td(tr, money(c.balance), Number(c.balance) > 0 ? 'due' : '');
+                if (scores) {
+          const s = scores[c.id];
+          const cell = td(tr, s ? trustText(s) : '-');
+          if (s) { cell.style.color = levelColors[s.level]; cell.style.fontWeight = 'bold'; }
+        }
+        const act = document.createElement('td');
+        const b = document.createElement('button');
+        b.className = 'small'; b.textContent = 'Open ledger';
+        b.onclick = () => openLedger(c.id).catch(e => alert('Ledger error: ' + e.message));
+        act.appendChild(b);
+        tr.appendChild(act);
+        body.appendChild(tr);
+      });
+      if (!d.customers.length) {
+        const tr = document.createElement('tr');
+        td(tr, 'No customers found').colSpan = 4;
+        body.appendChild(tr);
+      }
+      $('totalDue').textContent = `Total due in this list: ${money(total)}`;
+    }
+
+    function reminderLink(c) {
+      let text = `Hello ${c.name}, this is a friendly reminder from ${shop.name}. Your pending balance is Rs. ${money(c.balance)}.`;
+      if (shop.upi_id) text += ` You can pay by UPI to ${shop.upi_id}.`;
+      text += ' Thank you!';
+      const digits = (c.phone || '').replace(/\D/g, '');
+      const num = digits.length === 10 ? '91' + digits : digits;
+      return `https://wa.me/${num}?text=${encodeURIComponent(text)}`;
+    }
+
+    async function openLedger(id) {
+      const d = await api(`/api/customers/${id}/ledger`);
+      current = d.customer;
+      $('ledgerCard').classList.remove('hidden');
+      $('ledgerTitle').textContent = `${current.name} (${current.phone || 'no phone'})`;
+      $('ledgerBal').textContent = `Balance due: ${money(current.balance)}`;
+           const sc = scores && scores[current.id];
+      $('ledgerTrust').textContent = sc
+        ? `Guide only, not a judgement. Average days to pay: ${sc.avg_days_to_pay === null ? 'not enough data' : sc.avg_days_to_pay}. Late bills: ${sc.late_percent}%. ${sc.reminder || 'Not enough payments yet to suggest a reminder day.'}`
+        : '';
+      $('remindBtn').href = reminderLink(current);
+      $('payMsg').textContent = '';
+      $('payAmt').value = '';
+
+      const entries = [
+        ...d.bills.map(b => ({ at: b.created_at, text: `Credit sale - Bill #${b.id}`, amt: `+ ${money(b.paid_credit)}`, cls: 'plus' })),
+        ...d.payments.map(p => ({ at: p.created_at, text: `Payment received (${p.method})`, amt: `- ${money(p.amount)}`, cls: 'minus' }))
+      ].sort((a, b) => new Date(b.at) - new Date(a.at));
+
+      const body = $('ledgerBody');
+      body.textContent = '';
+      entries.forEach(e => {
+        const tr = document.createElement('tr');
+        td(tr, new Date(e.at).toLocaleString('en-IN'));
+        td(tr, e.text);
+        td(tr, e.amt, e.cls);
+        body.appendChild(tr);
+      });
+      if (!entries.length) {
+        const tr = document.createElement('tr');
+        td(tr, 'No entries yet').colSpan = 3;
+        body.appendChild(tr);
+      }
+      $('ledgerCard').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    $('payBtn').onclick = async () => {
+      if (!current) return;
+      try {
+        await api(`/api/customers/${current.id}/payments`, {
+          method: 'POST',
+          body: JSON.stringify({ amount: $('payAmt').value, method: $('payMethod').value })
+        });
+        await openLedger(current.id);
+        say('payMsg', 'Payment recorded.', true);
+        await loadList();
+      } catch (e) { say('payMsg', e.message, false); }
+    };
+
+    $('closeBtn').onclick = () => { $('ledgerCard').classList.add('hidden'); current = null; };
+
+    $('addBtn').onclick = async () => {
+      try {
+        await api('/api/customers', { method: 'POST', body: JSON.stringify({ name: $('n_name').value, phone: $('n_phone').value }) });
+        say('addMsg', 'Customer added.', true);
+        $('n_name').value = ''; $('n_phone').value = '';
+        await loadList();
+      } catch (e) { say('addMsg', e.message, false); }
+    };
+
+    let timer;
+    $('search').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(loadList, 250); });
+    $('dueOnly').addEventListener('change', loadList);
+
+    async function init() {
+      const me = await api('/api/auth/me');
+      shop = me.shop || {};
+      await loadList();
+    }
+    init().catch(e => console.error(e));
+  </script>
+  <script src="/pwa.js"></script>
+</body>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1f7a4d">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+</html>

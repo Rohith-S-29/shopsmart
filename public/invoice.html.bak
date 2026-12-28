@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Invoice</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; padding: 16px; color: #222; }
+    .invoice { background: #fff; max-width: 600px; margin: auto; padding: 24px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    h1 { margin: 0 0 4px; font-size: 22px; }
+    .muted { color: #666; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; }
+    th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid #eee; }
+    .num { text-align: right; }
+    .totals { margin-top: 12px; text-align: right; font-size: 14px; line-height: 1.7; }
+    .grand { font-size: 18px; font-weight: bold; }
+    .actions { max-width: 600px; margin: 16px auto; display: flex; gap: 8px; }
+    button, a.btn { padding: 9px 14px; border: 0; border-radius: 6px; background: #1f7a4d; color: #fff; cursor: pointer; font-size: 14px; text-decoration: none; }
+    @media print { body { background: #fff; padding: 0; } .actions { display: none; } .invoice { box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <div class="invoice" id="invoice">Loading...</div>
+  <div class="actions">
+    <button onclick="window.print()">Print / Save as PDF</button>
+    <a class="btn" id="wa" href="#" target="_blank">Share on WhatsApp</a>
+  </div>
+
+  <script>
+    const token = new URLSearchParams(location.search).get('t');
+    const root = document.getElementById('invoice');
+
+    function el(tag, text, cls) {
+      const e = document.createElement(tag);
+      if (text != null) e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    }
+    const money = n => Number(n).toFixed(2);
+
+    async function load() {
+      const r = await fetch('/api/invoice/' + encodeURIComponent(token || ''));
+      if (!r.ok) { root.textContent = 'Invoice not found.'; return; }
+      const { bill, items } = await r.json();
+      root.textContent = '';
+
+      root.appendChild(el('h1', bill.shop_name));
+      if (bill.shop_address) root.appendChild(el('div', bill.shop_address, 'muted'));
+      if (bill.shop_phone) root.appendChild(el('div', 'Phone: ' + bill.shop_phone, 'muted'));
+      if (bill.shop_gstin) root.appendChild(el('div', 'GSTIN: ' + bill.shop_gstin, 'muted'));
+
+      const meta = el('div', null, 'muted');
+      meta.style.marginTop = '12px';
+      meta.textContent = `Bill #${bill.id}  |  ${new Date(bill.created_at).toLocaleString('en-IN')}` +
+        (bill.customer_name ? `  |  Customer: ${bill.customer_name}` : '');
+      root.appendChild(meta);
+
+      const table = el('table');
+      const head = el('tr');
+      ['Item', 'Qty', 'Price', 'Amount'].forEach((h, i) => head.appendChild(el('th', h, i ? 'num' : '')));
+      table.appendChild(head);
+      items.forEach(it => {
+        const tr = el('tr');
+        tr.appendChild(el('td', it.name));
+        tr.appendChild(el('td', it.qty, 'num'));
+        tr.appendChild(el('td', money(it.price), 'num'));
+        tr.appendChild(el('td', money(it.price * it.qty), 'num'));
+        table.appendChild(tr);
+      });
+      root.appendChild(table);
+
+      const t = el('div', null, 'totals');
+      const line = (label, val, cls) => { const d = el('div', `${label}: ${val}`, cls); t.appendChild(d); };
+      line('Subtotal', money(bill.subtotal));
+      if (Number(bill.gst_total) > 0) line('GST', money(bill.gst_total));
+      line('Total', money(bill.total), 'grand');
+      if (Number(bill.paid_cash) > 0) line('Paid by cash', money(bill.paid_cash));
+      if (Number(bill.paid_upi) > 0) line('Paid by UPI', money(bill.paid_upi));
+      if (Number(bill.paid_credit) > 0) line('On credit (to pay later)', money(bill.paid_credit));
+      root.appendChild(t);
+      root.appendChild(el('p', 'Thank you for shopping with us!', 'muted'));
+
+      const msg = `Invoice from ${bill.shop_name} - Bill #${bill.id}, Total ${money(bill.total)}: ${location.href}`;
+      document.getElementById('wa').href = 'https://wa.me/?text=' + encodeURIComponent(msg);
+    }
+    load().catch(() => { root.textContent = 'Could not load invoice.'; });
+  </script>
+</body>
+</html>

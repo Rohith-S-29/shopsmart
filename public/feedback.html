@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -26,6 +26,16 @@
     #msg { margin-top: 12px; font-size: 14px; }
     .ok { color: #1f7a4d; }
     .err { color: #b3261e; }
+  
+    @media (max-width: 600px) {
+      header { padding: 10px 12px; gap: 12px; font-size: 14px; }
+      header .brand { width: 100%; }
+      main { padding: 10px; }
+      select, textarea { font-size: 16px; }
+      select { min-height: 44px; }
+      .stars button { font-size: 34px; padding: 0 4px; }
+      button.send { width: 100%; min-height: 46px; font-size: 16px; }
+    }
   </style>
 </head>
 <body>

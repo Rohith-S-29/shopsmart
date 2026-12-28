@@ -8,3 +8,8 @@ button { width: 100%; padding: 12px; margin-top: 10px; background: #0b7a4b; colo
 .link { color: #0b7a4b; cursor: pointer; text-align: center; margin-top: 14px; }
 .error { color: #c62828; text-align: center; }
 .hidden { display: none; }
+@media (max-width: 600px) {
+  .auth-box { margin: 16px 12px; padding: 20px; }
+  input, button { min-height: 46px; }
+  .link { padding: 10px 0; }
+}

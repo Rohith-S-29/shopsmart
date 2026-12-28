@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Feedback - ShopSmart</title>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="theme-color" content="#1f7a4d">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; color: #222; }
+    header { background: #1f7a4d; color: #fff; padding: 14px 24px; display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+    header a { color: #fff; text-decoration: none; }
+    header .brand { font-size: 20px; font-weight: bold; margin-right: auto; }
+    main { padding: 20px; max-width: 600px; margin: auto; }
+    .card { background: #fff; border-radius: 8px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+    h2 { margin-top: 0; font-size: 18px; }
+    label { font-size: 13px; color: #555; display: block; margin: 12px 0 4px; }
+    select, textarea { width: 100%; padding: 9px; border: 1px solid #ccc; border-radius: 6px; font-size: 15px; font-family: inherit; }
+    textarea { min-height: 120px; resize: vertical; }
+    .stars { display: flex; gap: 6px; }
+    .stars button { font-size: 26px; background: none; border: none; cursor: pointer; color: #bbb; padding: 0; }
+    .stars button.on { color: #f5a623; }
+    button.send { margin-top: 14px; padding: 10px 18px; border: none; border-radius: 6px; background: #1f7a4d; color: #fff; font-size: 15px; cursor: pointer; }
+    #msg { margin-top: 12px; font-size: 14px; }
+    .ok { color: #1f7a4d; }
+    .err { color: #b3261e; }
+  </style>
+</head>
+<body>
+  <header>
+    <span class="brand">ShopSmart</span>
+    <a href="/dashboard.html">Dashboard</a>
+    <a href="/billing.html">Billing</a>
+    <a href="/feedback.html">Feedback</a>
+  </header>
+  <main>
+    <div class="card">
+      <h2>Send feedback</h2>
+      <form id="form">
+        <label for="category">Type</label>
+        <select id="category">
+          <option value="general">General</option>
+          <option value="bug">Something is not working</option>
+          <option value="idea">Idea or request</option>
+          <option value="billing">Billing question</option>
+          <option value="other">Other</option>
+        </select>
+
+        <label>How is ShopSmart working for you?</label>
+        <div class="stars" id="stars"></div>
+
+        <label for="message">Your message</label>
+        <textarea id="message" maxlength="2000" required></textarea>
+
+        <button class="send" type="submit">Send</button>
+        <div id="msg"></div>
+      </form>
+    </div>
+  </main>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    let rating = 0;
+
+    for (let i = 1; i <= 5; i++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = '\u2605';
+      b.addEventListener('click', () => {
+        rating = i;
+        [...$('stars').children].forEach((el, idx) => el.classList.toggle('on', idx < i));
+      });
+      $('stars').appendChild(b);
+    }
+
+    $('form').addEventListener('submit', async e => {
+      e.preventDefault();
+      $('msg').textContent = '';
+      const res = await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          category: $('category').value,
+          rating: rating || null,
+          message: $('message').value
+        })
+      });
+      if (res.status === 401) { location.href = '/'; return; }
+      const data = await res.json();
+      if (res.ok) {
+        $('msg').className = 'ok';
+        $('msg').textContent = 'Thank you! Your feedback was sent.';
+        $('message').value = '';
+      } else {
+        $('msg').className = 'err';
+        $('msg').textContent = data.error || 'Could not send. Try again.';
+      }
+    });
+  </script>
+  <script src="/pwa.js"></script>
+</body>
+</html>
