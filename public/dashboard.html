@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -55,6 +55,8 @@
         <a href="/rescue.html">Near-expiry rescue</a>
       </div>
     </div>
+
+    <div id="expiryBanner" class="hidden"></div>
 
     <div id="ownerArea" class="hidden">
       <div style="margin-bottom:12px">
@@ -169,9 +171,29 @@
       location.href = '/';
     };
 
+    async function loadExpiryBanner() {
+      try {
+        const d = await api('/api/rescue?days=5');
+        const items = d.items || [];
+        const box = $('expiryBanner');
+        if (!items.length) { box.classList.add('hidden'); return; }
+        const expired = items.filter(i => i.expired).length;
+        const near = items.length - expired;
+        box.textContent = '';
+        const a = document.createElement('a');
+        a.href = '/rescue.html';
+        a.style.cssText = 'color:#fff;text-decoration:none;display:block';
+        a.textContent = 'Expiry alert: ' + expired + ' expired item(s) to remove, ' + near + ' item(s) expiring within 5 days. Tap to view.';
+        box.appendChild(a);
+        box.style.cssText = 'background:' + (expired ? '#c62828' : '#ef6c00') + ';color:#fff;padding:14px 16px;border-radius:8px;margin-bottom:16px;font-weight:bold';
+        box.classList.remove('hidden');
+      } catch (e) { console.error(e); }
+    }
+
     async function init() {
       const me = await api('/api/auth/me');
       $('welcome').textContent = `Welcome, ${me.user.name} (${me.shop.name})`;
+      loadExpiryBanner();
       if (me.user.role === 'owner') {
         $('ownerArea').classList.remove('hidden');
         await loadReport();

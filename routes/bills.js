@@ -1,4 +1,4 @@
-const express = require('express');
+﻿const express = require('express');
 const crypto = require('crypto');
 const pool = require('../db/pool');
 const { requireLogin } = require('../middleware/auth');
@@ -37,12 +37,13 @@ router.post('/', requireLogin, async (req, res) => {
       const pr = await client.query(
                 `SELECT *, ROUND(CASE WHEN rescue_discount_percent > 0 AND rescue_discount_until >= CURRENT_DATE
                 THEN sell_price * (100 - rescue_discount_percent) / 100
-                ELSE sell_price END, 2) AS bill_price
+                ELSE sell_price END, 2) AS bill_price, (expiry_date IS NOT NULL AND expiry_date <= (NOW() AT TIME ZONE 'Asia/Kolkata')::date) AS is_expired
          FROM products WHERE id=$1 AND shop_id=$2 FOR UPDATE`,
         [it.product_id, user.shop_id]
       );
       const p = pr.rows[0];
       if (!p) fail(400, 'A product in the cart no longer exists');
+      if (p.is_expired) fail(400, p.name + ' is EXPIRED and cannot be sold. Remove it from the cart.');
       if (qty > Number(p.stock)) fail(400, `Not enough stock for ${p.name} (only ${p.stock} left)`);
             const price = Number(p.bill_price);
       const gstPct = shop.use_gst ? Number(p.gst_percent) : 0;

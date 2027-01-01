@@ -1,4 +1,4 @@
-require('pg').types.setTypeParser(1082, v => v);
+﻿require('pg').types.setTypeParser(1082, v => v);
 const express = require('express');
 const pool = require('../db/pool');
 const { requireLogin, requireOwner } = require('../middleware/auth');
@@ -21,7 +21,8 @@ function clean(b) {
     stock: Number(b.stock) || 0,
     low_stock_level: b.low_stock_level === '' || b.low_stock_level == null ? 5 : Number(b.low_stock_level),
     batch_no: b.batch_no || null,
-    expiry_date: b.expiry_date || null
+    expiry_date: b.expiry_date || null,
+    location: b.location ? String(b.location).trim().slice(0, 40) : null
   };
 }
 
@@ -32,7 +33,7 @@ router.get('/', requireLogin, async (req, res) => {
             `SELECT *, ROUND(CASE WHEN rescue_discount_percent > 0 AND rescue_discount_until >= CURRENT_DATE
                 THEN sell_price * (100 - rescue_discount_percent) / 100
                 ELSE sell_price END, 2) AS bill_price FROM products
-       WHERE shop_id=$1 AND ($2 = '' OR name ILIKE '%' || $2 || '%' OR barcode LIKE '%' || $2 || '%')
+       WHERE shop_id=$1 AND ($2 = '' OR name ILIKE '%' || $2 || '%' OR barcode LIKE '%' || $2 || '%' OR location ILIKE '%' || $2 || '%')
        ORDER BY name LIMIT 200`,
       [req.session.user.shop_id, q]
     );
@@ -83,9 +84,9 @@ router.post('/', requireOwner, async (req, res) => {
   if (!p.name) return res.status(400).json({ error: 'Product name is required' });
   try {
     const r = await pool.query(
-      `INSERT INTO products (shop_id, name, barcode, unit, cost_price, sell_price, gst_percent, stock, low_stock_level, batch_no, expiry_date)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
-      [req.session.user.shop_id, p.name, p.barcode, p.unit, p.cost_price, p.sell_price, p.gst_percent, p.stock, p.low_stock_level, p.batch_no, p.expiry_date]
+      `INSERT INTO products (shop_id, name, barcode, unit, cost_price, sell_price, gst_percent, stock, low_stock_level, batch_no, expiry_date, location)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [req.session.user.shop_id, p.name, p.barcode, p.unit, p.cost_price, p.sell_price, p.gst_percent, p.stock, p.low_stock_level, p.batch_no, p.expiry_date, p.location]
     );
     res.json({ product: r.rows[0] });
   } catch (e) {
@@ -100,9 +101,9 @@ router.put('/:id', requireOwner, async (req, res) => {
   try {
     const r = await pool.query(
       `UPDATE products SET name=$1, barcode=$2, unit=$3, cost_price=$4, sell_price=$5, gst_percent=$6,
-         stock=$7, low_stock_level=$8, batch_no=$9, expiry_date=$10
+         stock=$7, low_stock_level=$8, batch_no=$9, expiry_date=$10, location=$13
        WHERE id=$11 AND shop_id=$12 RETURNING *`,
-      [p.name, p.barcode, p.unit, p.cost_price, p.sell_price, p.gst_percent, p.stock, p.low_stock_level, p.batch_no, p.expiry_date, req.params.id, req.session.user.shop_id]
+      [p.name, p.barcode, p.unit, p.cost_price, p.sell_price, p.gst_percent, p.stock, p.low_stock_level, p.batch_no, p.expiry_date, req.params.id, req.session.user.shop_id, p.location]
     );
     if (!r.rowCount) return res.status(404).json({ error: 'Product not found' });
     res.json({ product: r.rows[0] });
@@ -134,9 +135,9 @@ router.post('/import', requireOwner, async (req, res) => {
       const p = clean(row);
       if (!p.name) continue;
       await client.query(
-        `INSERT INTO products (shop_id, name, barcode, unit, cost_price, sell_price, gst_percent, stock, low_stock_level, batch_no, expiry_date)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [req.session.user.shop_id, p.name, p.barcode, p.unit, p.cost_price, p.sell_price, p.gst_percent, p.stock, p.low_stock_level, p.batch_no, p.expiry_date]
+        `INSERT INTO products (shop_id, name, barcode, unit, cost_price, sell_price, gst_percent, stock, low_stock_level, batch_no, expiry_date, location)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [req.session.user.shop_id, p.name, p.barcode, p.unit, p.cost_price, p.sell_price, p.gst_percent, p.stock, p.low_stock_level, p.batch_no, p.expiry_date, p.location]
       );
       added++;
     }

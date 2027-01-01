@@ -158,10 +158,31 @@
       updateRemaining();
     }
 
+    const NEAR_DAYS = 5;
+    function expiryInfo(p) {
+      if (!p || !p.expiry_date) return { expired: false, days: null };
+      const now = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+      now.setHours(0, 0, 0, 0);
+      const d = String(p.expiry_date).slice(0, 10).split('-');
+      const exp = new Date(Number(d[0]), Number(d[1]) - 1, Number(d[2]));
+      const days = Math.round((exp - now) / 86400000);
+      return { expired: days <= 0, days: days };
+    }
+
+    function expiryTag(p) {
+      const e = expiryInfo(p);
+      if (e.days === null || e.days > NEAR_DAYS) return null;
+      const t = document.createElement('span');
+      t.textContent = e.expired ? 'EXPIRED' : 'Expires in ' + e.days + ' day(s)';
+      t.style.cssText = 'color:#fff;background:' + (e.days <= 2 ? '#c62828' : '#ef6c00') + ';padding:1px 6px;border-radius:4px;font-size:12px;margin-left:6px;white-space:nowrap';
+      return t;
+    }
+
     function addToCart(p) {
+      if (expiryInfo(p).expired) { say(p.name + ' is EXPIRED and cannot be sold.', false); return; }
       const ex = cart.find(c => c.id === p.id);
       if (ex) ex.qty += 1;
-      else cart.push({ id: p.id, name: p.name, price: Number(p.bill_price != null ? p.bill_price : p.sell_price), gst: shop.use_gst ? Number(p.gst_percent) : 0, qty: 1 });
+      else cart.push({ id: p.id, name: p.name, price: Number(p.bill_price != null ? p.bill_price : p.sell_price), gst: shop.use_gst ? Number(p.gst_percent) : 0, qty: 1, exp: p.expiry_date || null, loc: p.location || '' });
       renderCart();
     }
 
@@ -171,6 +192,8 @@
       cart.forEach((c, i) => {
         const tr = document.createElement('tr');
         const n = document.createElement('td'); n.textContent = c.name;
+        const tg = expiryTag({ expiry_date: c.exp }); if (tg) n.appendChild(tg);
+        if (c.loc) { const lc = document.createElement('span'); lc.textContent = 'Location: ' + c.loc; lc.style.cssText = 'display:block;font-size:12px;color:#555'; n.appendChild(lc); }
         const p = document.createElement('td'); p.textContent = c.price;
         const q = document.createElement('td');
         const qi = document.createElement('input');
@@ -244,6 +267,9 @@
         const r = document.createElement('span');
         const bp = p.bill_price != null ? p.bill_price : p.sell_price;
         r.textContent = `${bp}${Number(bp) < Number(p.sell_price) ? ' (offer, was ' + p.sell_price + ')' : ''}  (stock ${p.stock})`;
+        const tg = expiryTag(p); if (tg) l.appendChild(tg);
+        if (p.location) { const lc = document.createElement('span'); lc.textContent = 'Location: ' + p.location; lc.style.cssText = 'display:block;font-size:12px;color:#555'; l.appendChild(lc); }
+        if (expiryInfo(p).expired) row.style.opacity = '0.55';
         row.append(l, r);
         row.onclick = () => { addToCart(p); box.textContent = ''; $('scan').value = ''; $('scan').focus(); };
         box.appendChild(row);
@@ -362,3 +388,6 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
 </body>
 </html>
+
+
+

@@ -1,4 +1,4 @@
-const $ = id => document.getElementById(id);
+﻿const $ = id => document.getElementById(id);
 let isOwner = false;
 let shop = {};
 let editingId = null;
@@ -51,7 +51,7 @@ async function loadProducts() {
   tbody.textContent = '';
   d.products.forEach(p => {
     const tr = document.createElement('tr');
-    cell(tr, p.name);
+    const nameTd = cell(tr, p.name); if (p.location) { const s = document.createElement('div'); s.textContent = 'Location: ' + p.location; s.style.cssText = 'font-size:12px;color:#666'; nameTd.appendChild(s); }
     cell(tr, p.barcode);
     if (isOwner) cell(tr, p.cost_price);
     cell(tr, p.sell_price);
@@ -85,13 +85,13 @@ function formData() {
     name: $('f_name').value, barcode: $('f_barcode').value, unit: $('f_unit').value,
     cost_price: $('f_cost').value, sell_price: $('f_price').value, gst_percent: $('f_gst').value,
     stock: $('f_stock').value, low_stock_level: $('f_low').value,
-    batch_no: $('f_batch').value, expiry_date: $('f_expiry').value
+    batch_no: $('f_batch').value, expiry_date: $('f_expiry').value, location: $('f_location').value
   };
 }
 
 function resetForm() {
   editingId = null;
-  ['f_name', 'f_barcode', 'f_cost', 'f_price', 'f_batch', 'f_expiry'].forEach(i => $(i).value = '');
+  ['f_name', 'f_barcode', 'f_cost', 'f_price', 'f_batch', 'f_expiry', 'f_location'].forEach(i => $(i).value = '');
   $('f_unit').value = 'pcs'; $('f_gst').value = 0; $('f_stock').value = 0; $('f_low').value = 5;
   $('formTitle').textContent = 'Add product';
   $('saveBtn').textContent = 'Save product';
@@ -103,7 +103,7 @@ function startEdit(p) {
   $('f_name').value = p.name; $('f_barcode').value = p.barcode || ''; $('f_unit').value = p.unit || 'pcs';
   $('f_cost').value = p.cost_price; $('f_price').value = p.sell_price; $('f_gst').value = p.gst_percent;
   $('f_stock').value = p.stock; $('f_low').value = p.low_stock_level;
-  $('f_batch').value = p.batch_no || ''; $('f_expiry').value = p.expiry_date ? String(p.expiry_date).slice(0, 10) : '';
+  $('f_batch').value = p.batch_no || ''; $('f_location').value = p.location || ''; $('f_expiry').value = p.expiry_date ? String(p.expiry_date).slice(0, 10) : '';
   $('formTitle').textContent = 'Edit product';
   $('saveBtn').textContent = 'Update product';
   $('cancelBtn').classList.remove('hidden');
@@ -183,8 +183,8 @@ $('importBtn').onclick = async () => {
 };
 
 $('templateBtn').onclick = () => {
-  const csv = 'name,barcode,unit,cost_price,sell_price,gst_percent,stock,low_stock_level,batch_no,expiry_date\n' +
-    'Sample Soap,8901234567890,pcs,22,30,18,50,10,B001,2027-12-31\n';
+  const csv = 'name,barcode,unit,cost_price,sell_price,gst_percent,stock,low_stock_level,batch_no,expiry_date,location\n' +
+    'Sample Soap,8901234567890,pcs,22,30,18,50,10,B001,2027-12-31,Rack B-3\n';
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
   a.download = 'shopsmart-products-template.csv';

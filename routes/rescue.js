@@ -1,4 +1,4 @@
-require('pg').types.setTypeParser(1082, v => v);
+﻿require('pg').types.setTypeParser(1082, v => v);
 const express = require('express');
 const pool = require('../db/pool');
 const { requireLogin, requireOwner } = require('../middleware/auth');
@@ -17,7 +17,7 @@ router.get('/', requireLogin, async (req, res) => {
     let days = parseInt(req.query.days, 10);
     if (!days || days < 1 || days > 90) days = 14;
     const r = await pool.query(
-      `SELECT id, name, batch_no, unit, stock, cost_price, sell_price,
+      `SELECT id, name, batch_no, location, unit, stock, cost_price, sell_price,
               expiry_date, rescue_discount_percent, rescue_discount_until,
               (expiry_date - CURRENT_DATE) AS days_left
        FROM products
@@ -34,12 +34,13 @@ router.get('/', requireLogin, async (req, res) => {
         id: p.id,
         name: p.name,
         batch_no: p.batch_no,
+        location: p.location,
         unit: p.unit,
         stock: Number(p.stock),
         sell_price: Number(p.sell_price),
         expiry_date: p.expiry_date,
         days_left: daysLeft,
-        expired: daysLeft < 0,
+        expired: daysLeft <= 0,
         suggested_percent: pct,
         suggested_price: Math.round(Number(p.sell_price) * (100 - pct)) / 100,
         rescue_discount_percent: Number(p.rescue_discount_percent) || 0,
@@ -141,4 +142,59 @@ router.get('/donations', requireOwner, async (req, res) => {
   }
 });
 
+router.post('/move', requireOwner, async (req, res) => {
+  const id = parseInt(req.body.product_id, 10);
+  const location = String(req.body.location || '').trim().slice(0, 40) || null;
+  if (!id) return res.status(400).json({ error: 'Product is required' });
+  try {
+    const r = await pool.query('UPDATE products SET location=$1 WHERE id=$2 AND shop_id=$3 RETURNING id', [location, id, req.session.user.shop_id]);
+    if (!r.rowCount) return res.status(404).json({ error: 'Product not found' });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+router.post('/writeoff', requireOwner, async (req, res) => {
+  const id = parseInt(req.body.product_id, 10);
+  const qty = Number(req.body.qty);
+  const reason = String(req.body.reason || 'Expired').trim().slice(0, 100);
+  if (!id) return res.status(400).json({ error: 'Product is required' });
+  if (!(qty > 0)) return res.status(400).json({ error: 'Quantity must be more than 0' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const pr = await client.query(
+      'SELECT * FROM products WHERE id=$1 AND shop_id=$2 FOR UPDATE',
+      [id, req.session.user.shop_id]
+    );
+    if (!pr.rowCount) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Product not found' });
+    }
+    const p = pr.rows[0];
+    if (qty > Number(p.stock)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Not enough stock. Available: ' + p.stock });
+    }
+    await client.query('UPDATE products SET stock = stock - $1 WHERE id=$2', [qty, id]);
+    await client.query(
+      `INSERT INTO write_offs (shop_id, product_id, product_name, batch_no, qty, unit, cost_value, expiry_date, reason)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+      [req.session.user.shop_id, id, p.name, p.batch_no, qty, p.unit,
+       qty * Number(p.cost_price || 0), p.expiry_date, reason]
+    );
+    await client.query('COMMIT');
+    res.json({ ok: true });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    console.error(e);
+    res.status(500).json({ error: 'Server error' });
+  } finally {
+    client.release();
+  }
+});
+
 module.exports = router;
+

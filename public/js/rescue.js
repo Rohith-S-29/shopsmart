@@ -1,4 +1,4 @@
-const listEl = document.getElementById('list');
+﻿const listEl = document.getElementById('list');
 const msgEl = document.getElementById('msg');
 const daysEl = document.getElementById('days');
 const monthEl = document.getElementById('month');
@@ -70,6 +70,28 @@ async function donate(item) {
   } catch (e) { showMsg(e.message, false); }
 }
 
+async function writeOff(item) {
+  const qty = prompt('How many ' + (item.unit || 'units') + ' of ' + item.name + ' to write off? (stock: ' + item.stock + ')', item.stock);
+  if (qty === null) return;
+  const reason = prompt('Reason (Expired, Damaged, Returned to supplier)', 'Expired');
+  if (reason === null) return;
+  try {
+    await api('/api/rescue/writeoff', 'POST', { product_id: item.id, qty: Number(qty), reason: reason });
+    showMsg('Written off and stock updated', true);
+    loadItems();
+  } catch (e) { showMsg(e.message, false); }
+}
+
+async function moveShelf(item) {
+  const loc = prompt('New location for ' + item.name + ' (e.g. NEAR-EXPIRY SHELF)', item.expired ? 'EXPIRED BIN' : 'NEAR-EXPIRY SHELF');
+  if (loc === null) return;
+  try {
+    await api('/api/rescue/move', 'POST', { product_id: item.id, location: loc });
+    showMsg('Location updated', true);
+    loadItems();
+  } catch (e) { showMsg(e.message, false); }
+}
+
 function render(items) {
   listEl.replaceChildren();
   if (!items.length) {
@@ -88,12 +110,15 @@ function render(items) {
     if (!item.expired) {
       card.appendChild(el('div', 'Suggested: ' + item.suggested_percent + '% off, Rs ' + item.suggested_price));
     }
-    if (item.rescue_discount_percent > 0) {
+    if (item.location) card.appendChild(el('div', 'Location: ' + item.location));
+    if (item.rescue_discount_percent > 0 && !item.expired) {
       card.appendChild(el('div', 'Active discount: ' + item.rescue_discount_percent + '% until ' + item.rescue_discount_until));
     }
     if (!item.expired) addBtn(card, 'Apply discount', 'btn-disc', () => discount(item));
     if (item.rescue_discount_percent > 0) addBtn(card, 'Remove discount', 'btn-clear', () => clearDiscount(item));
     addBtn(card, 'Donate', 'btn-don', () => donate(item));
+    addBtn(card, 'Move shelf', 'btn-clear', () => moveShelf(item));
+    if (item.expired) addBtn(card, 'Write off', 'btn-clear', () => writeOff(item));
     listEl.appendChild(card);
   });
 }
@@ -129,3 +154,5 @@ daysEl.addEventListener('change', loadItems);
 monthEl.addEventListener('change', loadDonations);
 loadItems();
 loadDonations();
+
+
